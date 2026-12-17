@@ -1,0 +1,32 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --color-ink: #101214;
+  --color-panel: #1a1d21;
+  --color-line: #2c3138;
+  --color-mist: #a3abb6;
+  --color-lime: #b6f23a;
+}
+
+@layer base {
+  body { @apply bg-ink text-white antialiased; font-family: Inter, system-ui, "Noto Sans Telugu", sans-serif; }
+  a { @apply hover:text-lime; }
+  :focus-visible { outline: 2px solid var(--color-lime); outline-offset: 2px; }
+  h1 { @apply text-3xl font-bold tracking-tight; }
+  h2 { @apply text-xl font-semibold; }
+}
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-panel p-5; }
+  .btn { @apply inline-flex cursor-pointer items-center justify-center rounded-full bg-lime px-5 py-2.5 font-semibold text-ink transition hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40; }
+  a.btn:hover { @apply text-ink; }
+  .btn-ghost { @apply inline-flex cursor-pointer items-center justify-center rounded-full border border-line px-4 py-2 text-sm transition hover:border-lime disabled:opacity-40; }
+  .field { @apply w-full rounded-xl border border-line bg-ink px-3 py-2.5 text-white placeholder:text-mist; }
+  .label { @apply mb-1 block text-sm text-mist; }
+  .chip { @apply cursor-pointer rounded-full border border-line px-3 py-1 text-xs transition hover:border-lime; }
+  .chip-on { @apply border-lime bg-lime text-ink; }
+  .tag { @apply rounded-full bg-line px-2 py-0.5 text-xs text-mist; }
+}
+
+.leaflet-container { background: var(--color-panel); }

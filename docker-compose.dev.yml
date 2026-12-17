@@ -1,0 +1,10 @@
+# Optional: publishes service, Swagger, metrics and database ports on localhost for debugging.
+#   docker compose -f docker-compose.yml -f docker-compose.dev.yml up --build
+services:
+  postgres: {ports: ["127.0.0.1:5432:5432"]}
+  redis: {ports: ["127.0.0.1:6379:6379"]}
+  auth-service: {ports: ["127.0.0.1:8081:8081", "127.0.0.1:9081:9081"]}
+  gym-service: {ports: ["127.0.0.1:8083:8083", "127.0.0.1:9083:9083"]}
+  booking-service: {ports: ["127.0.0.1:8084:8084", "127.0.0.1:9084:9084"]}
+  payment-service: {ports: ["127.0.0.1:8085:8085", "127.0.0.1:9085:9085"]}
+  api-gateway: {ports: ["127.0.0.1:9080:9080"]}

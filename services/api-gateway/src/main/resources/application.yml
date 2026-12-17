@@ -1,0 +1,54 @@
+server:
+  port: 8080
+  shutdown: graceful
+spring:
+  application.name: api-gateway
+  data.redis:
+    host: ${REDIS_HOST:localhost}
+    port: ${REDIS_PORT:6379}
+  cloud.gateway.server.webflux:
+    globalcors.cors-configurations:
+      '[/**]':
+        allowedOrigins: ${ALLOWED_ORIGIN:http://localhost:3000}   # never "*" with credentials
+        allowedMethods: [GET, POST, PUT, PATCH, DELETE]
+        allowedHeaders: [Authorization, Content-Type, Idempotency-Key, X-Requested-With, X-Correlation-Id]
+        allowCredentials: true
+    httpclient:
+      connect-timeout: 2000
+      response-timeout: 20s
+    # Anything not listed here (including /internal/** and /actuator/**) is unreachable from outside.
+    routes:
+      - id: auth
+        uri: ${AUTH_SERVICE_URL:http://localhost:8081}
+        predicates: ["Path=/api/auth/**"]
+        filters:
+          - name: RequestRateLimiter     # strict: slows credential stuffing
+            args: {redis-rate-limiter.replenishRate: 2, redis-rate-limiter.burstCapacity: 10, key-resolver: "#{@clientKey}"}
+      - id: gym
+        uri: ${GYM_SERVICE_URL:http://localhost:8083}
+        predicates: ["Path=/api/gyms/**,/api/facilities,/api/locations/**,/api/owner/gyms/**,/api/admin/gyms/**,/api/admin/locations/**,/api/admin/audit"]
+        filters:
+          - name: RequestRateLimiter
+            args: {redis-rate-limiter.replenishRate: 20, redis-rate-limiter.burstCapacity: 40, key-resolver: "#{@clientKey}"}
+      - id: booking
+        uri: ${BOOKING_SERVICE_URL:http://localhost:8084}
+        predicates: ["Path=/api/bookings/**,/api/availability"]
+        filters:
+          - name: RequestRateLimiter
+            args: {redis-rate-limiter.replenishRate: 10, redis-rate-limiter.burstCapacity: 20, key-resolver: "#{@clientKey}"}
+      - id: payment-admin
+        uri: ${PAYMENT_SERVICE_URL:http://localhost:8085}
+        predicates: ["Path=/api/admin/payments/**,/api/admin/commission"]
+management:
+  server.port: ${MANAGEMENT_PORT:9080}
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  metrics.tags.application: ${spring.application.name}
+  otlp.metrics.export.enabled: false
+  tracing.sampling.probability: 0.1
+logging:
+  structured.format.console: ${LOG_FORMAT:ecs}
+gymflex:
+  jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  # Enable only when a trusted proxy in front overwrites X-Real-IP.
+  trust-real-ip: ${TRUST_REAL_IP:false}

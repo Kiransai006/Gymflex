@@ -1,0 +1,36 @@
+server:
+  port: 8084
+  shutdown: graceful
+spring:
+  application.name: booking-service
+  lifecycle.timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/booking_db}
+    username: ${DB_USER:booking_user}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+  flyway.locations: classpath:db/migration
+management:
+  server.port: ${MANAGEMENT_PORT:9084}
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  endpoint.health.group.readiness.include: readinessState,db
+  metrics:
+    tags.application: ${spring.application.name}
+    distribution.percentiles-histogram.gymflex.booking.hold: true   # booking latency SLO
+  otlp.metrics.export.enabled: false
+  tracing.sampling.probability: 0.1
+logging:
+  structured.format.console: ${LOG_FORMAT:ecs}
+gymflex:
+  internal-token: ${INTERNAL_TOKEN}
+  jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
+  gym-service-url: ${GYM_SERVICE_URL:http://localhost:8083}
+  payment-service-url: ${PAYMENT_SERVICE_URL:http://localhost:8085}
+  booking:
+    hold-ttl: 10m
+    max-active-holds: 3
+    max-advance-days: 30
+    sweep-interval: 30s

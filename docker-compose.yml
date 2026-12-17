@@ -1,0 +1,118 @@
+# Local development only. Secrets come from .env (run scripts/setup-env.sh).
+x-java: &java
+  restart: unless-stopped
+  deploy:
+    resources:
+      limits:
+        memory: 600M
+
+x-health: &health
+  interval: 10s
+  timeout: 5s
+  retries: 30
+  start_period: 30s
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?run scripts/setup-env.sh}
+      AUTH_DB_PASSWORD: ${AUTH_DB_PASSWORD:?}
+      GYM_DB_PASSWORD: ${GYM_DB_PASSWORD:?}
+      BOOKING_DB_PASSWORD: ${BOOKING_DB_PASSWORD:?}
+      PAYMENT_DB_PASSWORD: ${PAYMENT_DB_PASSWORD:?}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./database/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-h", "127.0.0.1"]
+      <<: *health
+
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      <<: *health
+
+  auth-service:
+    <<: *java
+    build: {context: ., dockerfile: services/auth-service/Dockerfile}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/auth_db
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      JWT_ALLOW_EPHEMERAL_KEY: ${JWT_ALLOW_EPHEMERAL_KEY:-false}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      ADMIN_EMAIL: ${ADMIN_EMAIL:-}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-}
+      DEMO_PASSWORD: ${DEMO_PASSWORD:-}
+    depends_on: {postgres: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9081; printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3; grep -q UP <&3"]
+      <<: *health
+
+  gym-service:
+    <<: *java
+    build: {context: ., dockerfile: services/gym-service/Dockerfile}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/gym_db
+      DB_PASSWORD: ${GYM_DB_PASSWORD}
+      FLYWAY_LOCATIONS: ${FLYWAY_LOCATIONS:-classpath:db/migration}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN:?}
+      JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+    depends_on: {postgres: {condition: service_healthy}, auth-service: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9083; printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3; grep -q UP <&3"]
+      <<: *health
+
+  payment-service:
+    <<: *java
+    build: {context: ., dockerfile: services/payment-service/Dockerfile}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/payment_db
+      DB_PASSWORD: ${PAYMENT_DB_PASSWORD}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+    depends_on: {postgres: {condition: service_healthy}, auth-service: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9085; printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3; grep -q UP <&3"]
+      <<: *health
+
+  booking-service:
+    <<: *java
+    build: {context: ., dockerfile: services/booking-service/Dockerfile}
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/booking_db
+      DB_PASSWORD: ${BOOKING_DB_PASSWORD}
+      INTERNAL_TOKEN: ${INTERNAL_TOKEN}
+      JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      GYM_SERVICE_URL: http://gym-service:8083
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+    depends_on: {gym-service: {condition: service_healthy}, payment-service: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9084; printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3; grep -q UP <&3"]
+      <<: *health
+
+  api-gateway:
+    <<: *java
+    build: {context: ., dockerfile: services/api-gateway/Dockerfile}
+    environment:
+      REDIS_HOST: redis
+      JWKS_URI: http://auth-service:8081/.well-known/jwks.json
+      AUTH_SERVICE_URL: http://auth-service:8081
+      GYM_SERVICE_URL: http://gym-service:8083
+      BOOKING_SERVICE_URL: http://booking-service:8084
+      PAYMENT_SERVICE_URL: http://payment-service:8085
+      TRUST_REAL_IP: "true"
+    ports: ["127.0.0.1:8080:8080"]
+    depends_on: {redis: {condition: service_healthy}, booking-service: {condition: service_healthy}}
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/9080; printf 'GET /actuator/health/readiness HTTP/1.0\\r\\n\\r\\n' >&3; grep -q UP <&3"]
+      <<: *health
+
+  frontend:
+    build: ./frontend
+    ports: ["127.0.0.1:3000:8080"]
+    depends_on: {api-gateway: {condition: service_healthy}}
+
+volumes:
+  pgdata:

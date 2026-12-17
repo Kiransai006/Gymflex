@@ -1,0 +1,35 @@
+server:
+  port: 8081
+  shutdown: graceful          # finish in-flight requests before exiting
+spring:
+  application.name: auth-service
+  lifecycle.timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/auth_db}
+    username: ${DB_USER:auth_user}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false       # no lazy database access while rendering the response
+    hibernate.ddl-auto: validate   # Flyway owns the schema; Hibernate only checks it
+  flyway.locations: classpath:db/migration
+management:
+  server.port: ${MANAGEMENT_PORT:9081}   # separate port that is never published publicly
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  endpoint.health.group.readiness.include: readinessState,db
+  metrics.tags.application: ${spring.application.name}
+  otlp.metrics.export.enabled: false     # metrics are scraped by Prometheus
+  tracing.sampling.probability: 0.1
+logging:
+  structured.format.console: ${LOG_FORMAT:ecs}
+gymflex:
+  jwt:
+    private-key-file: ${JWT_PRIVATE_KEY_FILE:}
+    allow-ephemeral-key: ${JWT_ALLOW_EPHEMERAL_KEY:false}
+    access-ttl: 15m
+    refresh-ttl: 7d
+  cookie.secure: ${COOKIE_SECURE:true}
+  seed:
+    admin-email: ${ADMIN_EMAIL:}
+    admin-password: ${ADMIN_PASSWORD:}
+    demo-password: ${DEMO_PASSWORD:}   # leave empty outside development

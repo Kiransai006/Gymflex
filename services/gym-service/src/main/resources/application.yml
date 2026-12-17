@@ -1,0 +1,28 @@
+server:
+  port: 8083
+  shutdown: graceful
+spring:
+  application.name: gym-service
+  lifecycle.timeout-per-shutdown-phase: 20s
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/gym_db}
+    username: ${DB_USER:gym_user}
+    password: ${DB_PASSWORD}
+  jpa:
+    open-in-view: false
+    hibernate.ddl-auto: validate
+    properties.hibernate.default_batch_fetch_size: 100   # avoids N+1 queries for facilities
+  flyway.locations: ${FLYWAY_LOCATIONS:classpath:db/migration}   # add classpath:db/demo in development
+management:
+  server.port: ${MANAGEMENT_PORT:9083}
+  endpoints.web.exposure.include: health,info,prometheus
+  endpoint.health.probes.enabled: true
+  endpoint.health.group.readiness.include: readinessState,db
+  metrics.tags.application: ${spring.application.name}
+  otlp.metrics.export.enabled: false
+  tracing.sampling.probability: 0.1
+logging:
+  structured.format.console: ${LOG_FORMAT:ecs}
+gymflex:
+  internal-token: ${INTERNAL_TOKEN}
+  jwks-uri: ${JWKS_URI:http://localhost:8081/.well-known/jwks.json}
